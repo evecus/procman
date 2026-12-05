@@ -113,14 +113,21 @@ async fn main() {
 
     let app = api::build_router(manager, auth);
 
-    let listener = match tokio::net::TcpListener::bind(&cli.addr).await {
+    // musl 静态链接下 getaddrinfo 不接受空主机名（":8080" 会报 Name does not resolve），
+    // 需显式补成通配地址，与 Go 版 http.ListenAndServe(":8080") 行为对齐。
+    let bind_addr = if cli.addr.starts_with(':') {
+        format!("0.0.0.0{}", cli.addr)
+    } else {
+        cli.addr.clone()
+    };
+    let listener = match tokio::net::TcpListener::bind(&bind_addr).await {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("bind {}: {}", cli.addr, e);
+            eprintln!("bind {}: {}", bind_addr, e);
             std::process::exit(1);
         }
     };
-    tracing::info!("Starting server on {}", cli.addr);
+    tracing::info!("Starting server on {}", bind_addr);
     if let Err(e) = axum::serve(listener, app).await {
         eprintln!("server: {}", e);
         std::process::exit(1);
