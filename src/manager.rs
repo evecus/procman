@@ -6,6 +6,7 @@
 use crate::model::{Event, LogEntry, ServiceConfig, ServiceState, ServiceStatus};
 use chrono::Utc;
 use std::collections::HashMap;
+use std::ffi::CString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +16,7 @@ use tokio::sync::{broadcast, watch, Mutex, RwLock};
 
 const EVENT_CHANNEL_CAP: usize = 256;
 const MAX_LOGS: usize = 500;
+const DEFAULT_STOP_TIMEOUT: i64 = 5;
 
 /// 进程退出结果：stopped 为 true 表示由停止信号主动终止，否则为自然退出。
 struct Outcome {
@@ -339,6 +341,26 @@ async fn supervise(
 ) {
     let mut restarts = 0i64;
     loop {
+        // ExecStartPre：启动前命令，失败则不启动主进程。
+        let pre = { inst.state.lock().await.config.exec_start_pre.clone() };
+        if !pre.trim().is_empty() {
+            match run_hook(&pre, &inst, &events).await {
+                Ok(()) => inst
+                    .append_log("[procman] exec_start_pre: ok".to_string(), false, &events)
+                    .await,
+                Err(e) => {
+                    inst.append_log(
+                        format!("[procman] exec_start_pre failed: {}", e),
+                        true,
+                        &events,
+                    )
+                    .await;
+                    inst.set_status(ServiceStatus::Failed, &events).await;
+                    return;
+                }
+            }
+        }
+
         let outcome = run_process(&inst, &mut stop_rx, &events).await;
 
         {
@@ -416,6 +438,42 @@ async fn run_process(
     for (k, v) in &cfg.env {
         cmd.env(k, v);
     }
+    // 指定运行用户/组（降权），解析失败则 fail-fast 不启动。
+    #[cfg(unix)]
+    {
+        if !cfg.user.trim().is_empty() {
+            match resolve_user(&cfg.user) {
+                Ok(uid) => {
+                    cmd.uid(uid);
+                }
+                Err(e) => {
+                    inst.append_log(
+                        format!("[procman] invalid user {:?}: {}", cfg.user, e),
+                        true,
+                        events,
+                    )
+                    .await;
+                    return Outcome { code: -1, stopped: false };
+                }
+            }
+        }
+        if !cfg.group.trim().is_empty() {
+            match resolve_group(&cfg.group) {
+                Ok(gid) => {
+                    cmd.gid(gid);
+                }
+                Err(e) => {
+                    inst.append_log(
+                        format!("[procman] invalid group {:?}: {}", cfg.group, e),
+                        true,
+                        events,
+                    )
+                    .await;
+                    return Outcome { code: -1, stopped: false };
+                }
+            }
+        }
+    }
     cmd.stdout(std::process::Stdio::piped());
     cmd.stderr(std::process::Stdio::piped());
 
@@ -437,6 +495,23 @@ async fn run_process(
     }
     let _ = events.send(Event::status(&inst.name, ServiceStatus::Running));
 
+    // ExecStartPost：主进程启动后立即执行（systemd 语义）。
+    let start_post = cfg.exec_start_post.clone();
+    if !start_post.trim().is_empty() {
+        match run_hook(&start_post, inst, events).await {
+            Ok(()) => inst
+                .append_log("[procman] exec_start_post: ok".to_string(), false, events)
+                .await,
+            Err(e) => inst
+                .append_log(
+                    format!("[procman] exec_start_post failed: {}", e),
+                    true,
+                    events,
+                )
+                .await,
+        }
+    }
+
     if let Some(stdout) = child.stdout.take() {
         let inst = inst.clone();
         let events = events.clone();
@@ -448,23 +523,162 @@ async fn run_process(
         tokio::spawn(stream_log(stderr, inst, true, events));
     }
 
-    tokio::select! {
+    let outcome = tokio::select! {
         status = child.wait() => {
             let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
             Outcome { code, stopped: false }
         }
         result = stop_rx.changed() => {
             let stopped = result.is_ok() && *stop_rx.borrow();
-            interrupt_child(&mut child);
+            // ExecStop：自定义停止命令优先，否则发 SIGINT。
+            let stop_cmd = cfg.exec_stop.clone();
+            if !stop_cmd.trim().is_empty() {
+                match run_hook(&stop_cmd, inst, events).await {
+                    Ok(()) => inst
+                        .append_log("[procman] exec_stop: ok".to_string(), false, events)
+                        .await,
+                    Err(e) => inst.append_log(
+                        format!("[procman] exec_stop failed: {}", e),
+                        true,
+                        events,
+                    ).await,
+                }
+            } else {
+                interrupt_child(&mut child);
+            }
+            let timeout = if cfg.timeout_stop_sec > 0 {
+                cfg.timeout_stop_sec as u64
+            } else {
+                DEFAULT_STOP_TIMEOUT as u64
+            };
             let code = tokio::select! {
                 status = child.wait() => status.ok().and_then(|s| s.code()).unwrap_or(-1),
-                _ = tokio::time::sleep(Duration::from_secs(5)) => {
+                _ = tokio::time::sleep(Duration::from_secs(timeout)) => {
+                    inst.append_log(
+                        format!("[procman] stop timeout ({}s), killing", timeout),
+                        true,
+                        events,
+                    ).await;
                     let _ = child.start_kill();
                     let _ = child.wait().await;
                     -1
                 }
             };
             Outcome { code, stopped }
+        }
+    };
+
+    // ExecStopPost：进程退出后执行（systemd 语义）。
+    let stop_post = cfg.exec_stop_post.clone();
+    if !stop_post.trim().is_empty() {
+        match run_hook(&stop_post, inst, events).await {
+            Ok(()) => inst
+                .append_log("[procman] exec_stop_post: ok".to_string(), false, events)
+                .await,
+            Err(e) => inst
+                .append_log(
+                    format!("[procman] exec_stop_post failed: {}", e),
+                    true,
+                    events,
+                )
+                .await,
+        }
+    }
+
+    outcome
+}
+
+/// 执行一条 hook 命令（/bin/sh -c），stdout/stderr 写入服务日志。
+/// 成功返回 Ok(())，退出码非 0 或 spawn 失败返回 Err。
+async fn run_hook(
+    script: &str,
+    inst: &Arc<ServiceInstance>,
+    events: &broadcast::Sender<Event>,
+) -> Result<(), String> {
+    let (cfg, workdir, env) = {
+        let st = inst.state.lock().await;
+        (
+            st.config.clone(),
+            st.config.workdir.clone(),
+            st.config.env.clone(),
+        )
+    };
+    let mut cmd = Command::new("/bin/sh");
+    cmd.arg("-c").arg(script);
+    if !workdir.is_empty() {
+        cmd.current_dir(&workdir);
+    }
+    for (k, v) in &env {
+        cmd.env(k, v);
+    }
+    // hook 也遵循 user/group 降权，与主进程一致。
+    #[cfg(unix)]
+    {
+        if !cfg.user.trim().is_empty() {
+            if let Ok(uid) = resolve_user(&cfg.user) {
+                cmd.uid(uid);
+            }
+        }
+        if !cfg.group.trim().is_empty() {
+            if let Ok(gid) = resolve_group(&cfg.group) {
+                cmd.gid(gid);
+            }
+        }
+    }
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+
+    let output = cmd
+        .output()
+        .await
+        .map_err(|e| format!("spawn failed: {}", e))?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for line in stdout.lines() {
+        inst.append_log(format!("[hook] {}", line), false, events).await;
+    }
+    for line in stderr.lines() {
+        inst.append_log(format!("[hook] {}", line), true, events).await;
+    }
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!("exit code {}", output.status.code().unwrap_or(-1)))
+    }
+}
+
+/// 解析用户名为 uid；纯数字直接返回。
+#[cfg(unix)]
+fn resolve_user(name: &str) -> Result<u32, String> {
+    if let Ok(uid) = name.parse::<u32>() {
+        return Ok(uid);
+    }
+    let cname = CString::new(name).map_err(|_| "invalid user name".to_string())?;
+    unsafe {
+        let pw = libc::getpwnam(cname.as_ptr());
+        if pw.is_null() {
+            Err(format!("user {:?} not found", name))
+        } else {
+            Ok((*pw).pw_uid)
+        }
+    }
+}
+
+/// 解析组名为 gid；纯数字直接返回。
+#[cfg(unix)]
+fn resolve_group(name: &str) -> Result<u32, String> {
+    if let Ok(gid) = name.parse::<u32>() {
+        return Ok(gid);
+    }
+    let cname = CString::new(name).map_err(|_| "invalid group name".to_string())?;
+    unsafe {
+        let gr = libc::getgrnam(cname.as_ptr());
+        if gr.is_null() {
+            Err(format!("group {:?} not found", name))
+        } else {
+            Ok((*gr).gr_gid)
         }
     }
 }

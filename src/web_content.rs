@@ -10,14 +10,18 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg:      #0a0c0f;
-    --bg1:     #10141a;
-    --bg2:     #161c25;
-    --bg3:     #1e2633;
-    --border:  #2a3545;
-    --text:    #c8d8e8;
-    --muted:   #5a7080;
+    --bg:      #080b10;
+    --bg1:     #0e131b;
+    --bg2:     #141b26;
+    --bg3:     #1c2634;
+    --bg4:     #243141;
+    --border:  #263244;
+    --border-lt:#33445c;
+    --text:    #d3e2f0;
+    --muted:   #6b8296;
+    --muted2:  #475c6e;
     --accent:  #00d4ff;
+    --accent2: #7b5cff;
     --green:   #00e676;
     --red:     #ff3d57;
     --yellow:  #ffd740;
@@ -25,9 +29,16 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
     --purple:  #b388ff;
     --mono: 'JetBrains Mono', monospace;
     --sans: 'Syne', sans-serif;
+    --grad: linear-gradient(135deg, var(--accent), var(--accent2));
+    --shadow: 0 8px 32px rgba(0,0,0,.45);
+    --hdr-h: 60px;
+    --sidebar-w: 248px;
+    --r: 8px;
   }
 
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { -webkit-text-size-adjust: 100%; }
 
   body {
     background: var(--bg);
@@ -35,18 +46,35 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
     font-family: var(--mono);
     min-height: 100vh;
     overflow-x: hidden;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
   }
 
   body::before {
     content: '';
     position: fixed; inset: 0;
     background-image:
-      linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
-    background-size: 40px 40px;
+      linear-gradient(rgba(0,212,255,.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.028) 1px, transparent 1px);
+    background-size: 44px 44px;
+    background-position: center top;
     pointer-events: none;
     z-index: 0;
   }
+  /* 顶部辉光 */
+  body::after {
+    content: '';
+    position: fixed; top: -260px; left: 50%; transform: translateX(-50%);
+    width: 900px; height: 520px;
+    background: radial-gradient(ellipse, rgba(0,212,255,.10), rgba(123,92,255,.06) 45%, transparent 70%);
+    pointer-events: none; z-index: 0;
+  }
+
+  /* 自定义滚动条 */
+  ::-webkit-scrollbar { width: 9px; height: 9px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-lt); border-radius: 8px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
 
   /* ── LOGIN OVERLAY ─────────────────────────────── */
   #login-overlay {
@@ -129,21 +157,36 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
   /* ── HEADER ─────────────────────────────────────── */
   header {
     position: sticky; top: 0; z-index: 100;
-    background: rgba(10,12,15,.92);
-    backdrop-filter: blur(12px);
+    background: rgba(8,11,16,.9);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
     border-bottom: 1px solid var(--border);
-    display: flex; align-items: center; gap: 16px;
-    padding: 0 24px; height: 56px;
+    display: flex; align-items: center; gap: 14px;
+    padding: 0 22px; height: var(--hdr-h);
+    box-shadow: 0 1px 0 rgba(0,212,255,.05);
   }
+  /* 汉堡按钮（仅移动端显示） */
+  .menu-toggle {
+    display: none;
+    background: var(--bg2); border: 1px solid var(--border-lt);
+    color: var(--accent); width: 38px; height: 38px; flex-shrink: 0;
+    border-radius: var(--r); cursor: pointer; font-size: 17px;
+    align-items: center; justify-content: center; transition: all .15s;
+  }
+  .menu-toggle:hover { background: var(--bg3); border-color: var(--accent); }
 
   .logo {
     font-family: var(--sans);
-    font-size: 18px; font-weight: 800;
-    color: var(--accent);
+    font-size: 19px; font-weight: 800;
     letter-spacing: -.5px;
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 9px;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    white-space: nowrap;
   }
-  .logo-icon { font-size: 20px; }
+  .logo-icon {
+    font-size: 21px; -webkit-text-fill-color: var(--accent);
+    filter: drop-shadow(0 0 8px rgba(0,212,255,.5));
+  }
 
   .header-nav {
     display: flex; gap: 2px; margin-left: 20px;
@@ -232,25 +275,34 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
   .service-list { overflow-y: auto; flex: 1; padding: 8px; }
 
   .svc-item {
-    padding: 10px 12px; border-radius: 6px;
-    cursor: pointer; display: flex; align-items: center; gap: 10px;
-    transition: background .1s; margin-bottom: 2px;
+    padding: 11px 12px; border-radius: var(--r);
+    cursor: pointer; display: flex; align-items: center; gap: 11px;
+    transition: all .15s; margin-bottom: 3px;
+    border: 1px solid transparent; position: relative;
   }
   .svc-item:hover  { background: var(--bg2); }
-  .svc-item.active { background: var(--bg3); }
+  .svc-item.active {
+    background: linear-gradient(90deg, rgba(0,212,255,.1), rgba(0,212,255,.02));
+    border-color: rgba(0,212,255,.25);
+  }
+  .svc-item.active::before {
+    content: ''; position: absolute; left: 0; top: 20%; bottom: 20%;
+    width: 3px; border-radius: 0 3px 3px 0; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+  }
 
   .svc-status-dot {
     width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
   }
-  .s-running  { background: var(--green); box-shadow: 0 0 6px var(--green); }
-  .s-stopped  { background: var(--muted); }
-  .s-starting { background: var(--yellow); animation: pulse-dot 1s infinite; }
-  .s-stopping { background: var(--orange); }
-  .s-failed   { background: var(--red); box-shadow: 0 0 6px var(--red); }
+  .s-running  { background: var(--green); box-shadow: 0 0 9px var(--green); }
+  .s-stopped  { background: var(--muted2); }
+  .s-starting { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: pulse-dot 1s infinite; }
+  .s-stopping { background: var(--orange); box-shadow: 0 0 8px var(--orange); }
+  .s-failed   { background: var(--red); box-shadow: 0 0 9px var(--red); }
 
   .svc-info { flex: 1; min-width: 0; }
-  .svc-name { font-size: 12px; font-weight: 500; truncate: ellipsis; white-space: nowrap; overflow: hidden; }
-  .svc-cmd  { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .svc-name { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .svc-cmd  { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 
   .svc-badge {
     font-size: 9px; padding: 2px 6px; border-radius: 3px;
@@ -277,15 +329,16 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
   .empty-text { font-size: 12px; }
 
   /* ── DETAIL ─────────────────────────────────────── */
-  .detail { display: flex; flex-direction: column; height: 100%; }
+  .detail { display: flex; flex-direction: column; height: 100%; width: 100%; }
 
   .detail-header {
-    padding: 16px 24px;
+    padding: 15px 22px;
     border-bottom: 1px solid var(--border);
     display: flex; align-items: center; gap: 12px;
-    flex-shrink: 0;
+    flex-shrink: 0; flex-wrap: wrap;
+    background: linear-gradient(180deg, rgba(0,212,255,.025), transparent);
   }
-  .detail-name { font-size: 16px; font-weight: 600; }
+  .detail-name { font-size: 17px; font-weight: 700; letter-spacing: -.2px; }
   .pid-tag {
     font-size: 10px; padding: 3px 8px;
     background: rgba(0,212,255,.1);
@@ -342,12 +395,20 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
     gap: 12px; margin-bottom: 16px;
   }
   .info-card {
-    background: var(--bg2); border: 1px solid var(--border);
-    border-radius: 6px; padding: 12px 14px;
+    background: linear-gradient(145deg, var(--bg2), var(--bg1));
+    border: 1px solid var(--border);
+    border-radius: var(--r); padding: 13px 15px;
+    transition: border-color .2s, transform .2s, box-shadow .2s;
+    position: relative; overflow: hidden;
   }
-  .info-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
-  .info-value { font-size: 13px; word-break: break-all; }
-  .info-value.mono { font-family: var(--mono); font-size: 12px; }
+  .info-card::after {
+    content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 1px;
+    background: linear-gradient(90deg, rgba(0,212,255,.25), transparent);
+  }
+  .info-card:hover { border-color: var(--border-lt); transform: translateY(-2px); box-shadow: var(--shadow); }
+  .info-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 7px; }
+  .info-value { font-size: 13px; word-break: break-all; font-weight: 500; }
+  .info-value.mono { font-family: var(--mono); font-size: 12px; color: var(--accent); }
 
   .env-table { width: 100%; border-collapse: collapse; font-size: 12px; }
   .env-table th, .env-table td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
@@ -490,9 +551,132 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
 
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
+  /* ── ADVANCED (systemd-style) ───────────────────── */
+  details.adv { margin-top: 6px; border-top: 1px solid var(--border); padding-top: 12px; }
+  details.adv > summary {
+    cursor: pointer; font-size: 11px; color: var(--accent); letter-spacing: .05em;
+    text-transform: uppercase; list-style: none; display: flex; align-items: center; gap: 6px;
+  }
+  details.adv > summary::-webkit-details-marker { display: none; }
+  details.adv > summary::before { content: '▸'; font-size: 12px; }
+  details.adv[open] > summary::before { content: '▾'; }
+  details.adv .adv-body { margin-top: 14px; }
+  textarea.form-input { resize: vertical; min-height: 54px; line-height: 1.5; }
+
   /* ── SERVICES PAGE ──────────────────────────────── */
   #services-page { display: flex; height: 100%; }
+  #services-page > * { flex: 1; min-width: 0; }  /* 子项占满宽度，避免被内容撑窄 */
   #services-page.hidden { display: none; }
+
+  /* ── 抽屉遮罩 & 返回按钮（桌面隐藏） ────────────── */
+  .drawer-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 150;
+    background: rgba(0,0,0,.6); backdrop-filter: blur(2px);
+    opacity: 0; pointer-events: none; transition: opacity .25s;
+  }
+  .drawer-backdrop.show { opacity: 1; pointer-events: auto; }
+  .mobile-back {
+    display: none; background: var(--bg3); border: 1px solid var(--border-lt);
+    color: var(--accent); border-radius: var(--r); cursor: pointer;
+    font-size: 16px; width: 34px; height: 34px; flex-shrink: 0;
+    align-items: center; justify-content: center;
+  }
+  /* 抽屉内导航（移动端专用，桌面隐藏） */
+  .drawer-nav { display: none; }
+
+  /* ══════════════════════════════════════════════════
+     响应式：平板 / 手机 / 小屏
+     ══════════════════════════════════════════════════ */
+
+  /* ── 平板：≤1024px 收窄侧栏、精简统计 ──────────── */
+  @media (max-width: 1024px) {
+    :root { --sidebar-w: 212px; }
+    header { padding: 0 16px; }
+    .header-nav { margin-left: 8px; }
+    .header-stats { gap: 12px; }
+  }
+
+  /* ── 手机：≤720px 侧栏改抽屉 ────────────────────── */
+  @media (max-width: 720px) {
+    :root { --hdr-h: 56px; }
+
+    /* 汉堡按钮出现 */
+    .menu-toggle { display: flex; }
+
+    /* header：导航收进抽屉，统计只留状态点 */
+    .header-nav { display: none; }
+    .header-stats { gap: 10px; }
+    .stat-pill { font-size: 0; gap: 0; }       /* 隐藏文字，留圆点 */
+    .stat-dot { width: 9px; height: 9px; }
+    .ws-indicator { font-size: 9px; padding: 2px 6px; }
+
+    /* layout 变单列，侧栏抽屉化 */
+    .layout { grid-template-columns: 1fr; height: calc(100vh - var(--hdr-h)); }
+
+    /* 抽屉内导航条显示 */
+    .drawer-nav {
+      display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0;
+    }
+    .drawer-nav button {
+      flex: 1; background: none; border: none; border-bottom: 2px solid transparent;
+      color: var(--muted); font-family: var(--mono); font-size: 11px;
+      padding: 12px 4px; cursor: pointer; text-transform: uppercase; letter-spacing: .06em;
+    }
+    .drawer-nav button.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+    .sidebar {
+      position: fixed; top: var(--hdr-h); left: 0; bottom: 0;
+      width: min(82vw, 300px); z-index: 160;
+      transform: translateX(-104%); transition: transform .28s cubic-bezier(.4,0,.2,1);
+      box-shadow: 12px 0 40px rgba(0,0,0,.6);
+      border-right: 1px solid var(--border-lt);
+    }
+    .sidebar.open { transform: translateX(0); }
+    .drawer-backdrop { display: block; }
+
+    /* detail 头部：返回按钮出现，操作栏整行换行 */
+    .mobile-back { display: flex; }
+    .detail-header { padding: 12px 14px; gap: 10px; }
+    .action-bar { margin-left: 0 !important; width: 100%; }
+    .action-bar .btn { flex: 1; min-width: 76px; text-align: center; }
+
+    .tabs { padding: 0 14px; }
+    .tab-content { padding: 14px; }
+    .info-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; }
+
+    /* 终端工具条换行，隐藏右侧说明 */
+    .term-toolbar { padding: 9px 12px; flex-wrap: wrap; gap: 7px; }
+    .term-toolbar > span:last-child { display: none; }
+    .term-wrap { padding: 9px; }
+
+    /* modal 接近全屏 */
+    .modal { width: 100%; max-width: 100%; max-height: 92vh; border-radius: 12px 12px 0 0; padding: 20px 16px; }
+    .modal-bg { align-items: flex-end; }
+    .form-row { grid-template-columns: 1fr; gap: 0; }
+
+    /* toast 底部居中 */
+    .toast-container { left: 12px; right: 12px; bottom: 12px; align-items: stretch; }
+    .toast { max-width: 100%; }
+
+    /* 登录框适配 */
+    .login-box { width: min(90vw, 340px); padding: 32px 24px; }
+  }
+
+  /* ── 小屏：≤480px 进一步压缩 ────────────────────── */
+  @media (max-width: 480px) {
+    header { padding: 0 12px; gap: 10px; }
+    .logo { font-size: 17px; }
+    .logout-btn { font-size: 9px; padding: 4px 7px; }
+    .info-grid { grid-template-columns: 1fr; }
+    .detail-name { font-size: 15px; }
+    .action-bar .btn { font-size: 10px; padding: 6px 4px; min-width: 0; }
+    .login-subtitle { font-size: 10px; }
+  }
+
+  /* 桌面端强制确保遮罩/返回隐藏 */
+  @media (min-width: 721px) {
+    .drawer-backdrop { display: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -514,6 +698,7 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
 
 <!-- Header -->
 <header>
+  <button class="menu-toggle" id="menu-toggle" onclick="toggleDrawer()" aria-label="打开菜单">☰</button>
   <div class="logo">
     <span class="logo-icon">⬡</span>
     ProcMan
@@ -534,8 +719,15 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
 </header>
 
 <div class="layout">
+  <!-- 移动端抽屉遮罩：放在 .layout 内，与 sidebar 同一层叠上下文，确保 sidebar(z160) 在遮罩(z150) 之上 -->
+  <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeDrawer()"></div>
+
   <!-- Sidebar -->
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
+    <div class="drawer-nav">
+      <button id="drawer-nav-services" class="active" onclick="showPage('services');closeDrawer();">☰ 服务</button>
+      <button id="drawer-nav-terminal" onclick="showPage('terminal');closeDrawer();">⌨ 终端</button>
+    </div>
     <div class="sidebar-header">
       <span class="sidebar-title">Services</span>
       <button class="btn-add" onclick="openAddModal()">+ 添加</button>
@@ -626,6 +818,41 @@ pub const INDEX_HTML: &str = r###"<!DOCTYPE html>
         + 添加变量
       </button>
     </div>
+    <details class="adv" id="adv-panel">
+      <summary>高级运行参数（systemd 风格）</summary>
+      <div class="adv-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">运行用户</label>
+            <input class="form-input" id="f-user" placeholder="留空继承当前用户，如 nobody 或 65534">
+          </div>
+          <div class="form-group">
+            <label class="form-label">运行用户组</label>
+            <input class="form-input" id="f-group" placeholder="留空随用户，如 nogroup">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">启动前执行 (ExecStartPre)</label>
+          <textarea class="form-input" id="f-startpre" placeholder="启动前执行的命令，失败则不启动主进程"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">启动后执行 (ExecStartPost)</label>
+          <textarea class="form-input" id="f-startpost" placeholder="主进程启动成功后执行的命令"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">停止命令 (ExecStop)</label>
+          <textarea class="form-input" id="f-stop" placeholder="留空则默认发 SIGINT；非空时执行此命令停止"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">停止后执行 (ExecStopPost)</label>
+          <textarea class="form-input" id="f-stoppost" placeholder="进程退出后执行的命令"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">停止超时（秒）</label>
+          <input class="form-input" id="f-timeout" type="number" value="5" min="0" placeholder="0 表示默认 5 秒">
+        </div>
+      </div>
+    </details>
     <div class="modal-actions">
       <button class="btn btn-cancel" onclick="closeModal()">取消</button>
       <button class="btn btn-save" onclick="saveService()">保存</button>
@@ -688,6 +915,19 @@ async function doLogout() {
   location.reload();
 }
 
+// ── Mobile drawer ────────────────────────────────────────────────────────────
+function toggleDrawer() {
+  const sb = document.getElementById('sidebar');
+  const bd = document.getElementById('drawer-backdrop');
+  const open = sb.classList.toggle('open');
+  bd.classList.toggle('show', open);
+}
+function closeDrawer() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('drawer-backdrop').classList.remove('show');
+}
+function isMobile() { return window.matchMedia('(max-width: 720px)').matches; }
+
 // ── Page navigation ─────────────────────────────────────────────────────────
 let currentPage = 'services';
 
@@ -697,6 +937,9 @@ function showPage(page) {
   document.getElementById('terminal-page').classList.toggle('active', page === 'terminal');
   document.getElementById('nav-services').classList.toggle('active', page === 'services');
   document.getElementById('nav-terminal').classList.toggle('active', page === 'terminal');
+  // 抽屉导航高亮同步
+  document.getElementById('drawer-nav-services').classList.toggle('active', page === 'services');
+  document.getElementById('drawer-nav-terminal').classList.toggle('active', page === 'terminal');
   if (page === 'terminal' && !termWs) {
     setTimeout(termConnect, 300);
   }
@@ -816,6 +1059,7 @@ function selectService(name) {
   renderSidebar();
   renderMain();
   if (currentPage !== 'services') showPage('services');
+  closeDrawer();  // 移动端选中后收起抽屉
 }
 
 function renderMain() {
@@ -828,8 +1072,8 @@ function renderMain() {
     panel.style = '';
     return;
   }
-  panel.style = 'display:flex;flex-direction:column;height:100%;overflow:hidden;';
-  panel.innerHTML = `<div class="detail" id="detail-root" style="height:100%">
+  panel.style = 'display:flex;flex-direction:column;height:100%;width:100%;overflow:hidden;';
+  panel.innerHTML = `<div class="detail" id="detail-root" style="height:100%;width:100%">
     <div class="detail-header" id="detail-header-root"></div>
     <div class="tabs">
       <div class="tab ${activeTab==='info'?'active':''}" onclick="switchTab('info')">信息</div>
@@ -860,6 +1104,7 @@ function renderDetailHeader() {
   const hdr = document.getElementById('detail-header-root');
   if (!hdr) return;
   hdr.innerHTML = `
+    <button class="mobile-back" onclick="toggleDrawer()" aria-label="服务列表">☰</button>
     <div class="svc-status-dot s-${st}" style="width:10px;height:10px;"></div>
     <div>
       <div class="detail-name">${esc(s.config.name)}</div>
@@ -901,6 +1146,8 @@ function renderTabBody() {
         <div class="info-card"><div class="info-label">工作目录</div><div class="info-value mono">${esc(s.config.workdir || '—')}</div></div>
         <div class="info-card"><div class="info-label">自动重启</div><div class="info-value">${s.config.auto_restart ? '✓ 启用' : '✗ 禁用'}</div></div>
         <div class="info-card"><div class="info-label">开机自启</div><div class="info-value">${s.config.auto_start ? '✓ 启用' : '✗ 禁用'}</div></div>
+        ${s.config.user ? `<div class="info-card"><div class="info-label">运行用户</div><div class="info-value mono">${esc(s.config.user)}</div></div>` : ''}
+        ${s.config.group ? `<div class="info-card"><div class="info-label">运行用户组</div><div class="info-value mono">${esc(s.config.group)}</div></div>` : ''}
       </div>
       ${envRows ? `<div class="info-card" style="margin-bottom:16px">
         <div class="info-label" style="margin-bottom:12px">环境变量</div>
@@ -988,7 +1235,16 @@ function openAddModal() {
   document.getElementById('f-autorestart').checked = true;
   document.getElementById('f-delay').value = 3;
   document.getElementById('f-maxr').value = 10;
+  document.getElementById('f-user').value = '';
+  document.getElementById('f-group').value = '';
+  document.getElementById('f-startpre').value = '';
+  document.getElementById('f-startpost').value = '';
+  document.getElementById('f-stop').value = '';
+  document.getElementById('f-stoppost').value = '';
+  document.getElementById('f-timeout').value = 5;
+  document.getElementById('adv-panel').open = false;
   document.getElementById('env-editor').innerHTML = '';
+  closeDrawer();
   document.getElementById('modal-bg').classList.add('open');
 }
 
@@ -1006,9 +1262,20 @@ function openEditModal() {
   document.getElementById('f-autorestart').checked = !!s.config.auto_restart;
   document.getElementById('f-delay').value = s.config.restart_delay_seconds || 3;
   document.getElementById('f-maxr').value = s.config.max_restarts || 10;
+  document.getElementById('f-user').value = s.config.user || '';
+  document.getElementById('f-group').value = s.config.group || '';
+  document.getElementById('f-startpre').value = s.config.exec_start_pre || '';
+  document.getElementById('f-startpost').value = s.config.exec_start_post || '';
+  document.getElementById('f-stop').value = s.config.exec_stop || '';
+  document.getElementById('f-stoppost').value = s.config.exec_stop_post || '';
+  document.getElementById('f-timeout').value = s.config.timeout_stop_sec || 5;
+  const hasAdvanced = !!(s.config.user || s.config.group || s.config.exec_start_pre ||
+    s.config.exec_start_post || s.config.exec_stop || s.config.exec_stop_post || s.config.timeout_stop_sec);
+  document.getElementById('adv-panel').open = hasAdvanced;
   const envEd = document.getElementById('env-editor');
   envEd.innerHTML = '';
   Object.entries(s.config.env||{}).forEach(([k,v]) => addEnvRow(k,v));
+  closeDrawer();
   document.getElementById('modal-bg').classList.add('open');
 }
 
@@ -1045,6 +1312,13 @@ async function saveService() {
     auto_restart: document.getElementById('f-autorestart').checked,
     restart_delay_seconds: parseInt(document.getElementById('f-delay').value)||3,
     max_restarts: parseInt(document.getElementById('f-maxr').value)||10,
+    user: document.getElementById('f-user').value.trim(),
+    group: document.getElementById('f-group').value.trim(),
+    exec_start_pre: document.getElementById('f-startpre').value,
+    exec_start_post: document.getElementById('f-startpost').value,
+    exec_stop: document.getElementById('f-stop').value,
+    exec_stop_post: document.getElementById('f-stoppost').value,
+    timeout_stop_sec: parseInt(document.getElementById('f-timeout').value)||0,
   };
 
   const isEdit = !!editingName;

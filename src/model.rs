@@ -49,6 +49,29 @@ pub struct ServiceConfig {
     pub restart_delay_seconds: i64,
     #[serde(default)]
     pub max_restarts: i64,
+
+    // ── systemd 风格运行参数（全部可选，空字符串表示不启用）──────────────
+    /// 运行用户（用户名或数字 uid），为空则继承当前用户。
+    #[serde(default)]
+    pub user: String,
+    /// 运行用户组（组名或数字 gid），为空则随用户/继承。
+    #[serde(default)]
+    pub group: String,
+    /// 启动前执行的命令（/bin/sh -c），失败则不启动主进程。
+    #[serde(default)]
+    pub exec_start_pre: String,
+    /// 主进程启动成功后执行的命令。
+    #[serde(default)]
+    pub exec_start_post: String,
+    /// 自定义停止命令，非空时替代默认的 SIGINT 信号。
+    #[serde(default)]
+    pub exec_stop: String,
+    /// 进程退出后执行的命令。
+    #[serde(default)]
+    pub exec_stop_post: String,
+    /// 停止等待超时秒数，0 表示使用默认值 5 秒。
+    #[serde(default)]
+    pub timeout_stop_sec: i64,
 }
 
 /// 单条日志，对应 Go 的 LogEntry。
